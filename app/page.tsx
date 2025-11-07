@@ -9,6 +9,8 @@ import Header from "../components/Header";
 import LoadingDots from "../components/LoadingDots";
 import Toggle from "../components/Toggle";
 import { ChatCompletionStream } from "together-ai/lib/ChatCompletionStream";
+import { validateBioInput } from "@/lib/utils/validation";
+import { parseBios, cleanBio } from "@/lib/utils/bioParser";
 
 export default function Home() {
   const [loading, setLoading] = useState(false);
@@ -16,6 +18,9 @@ export default function Home() {
   const [vibe, setVibe] = useState<VibeType>("Professional");
   const [generatedBios, setGeneratedBios] = useState<String>("");
   const [isLlama, setIsLlama] = useState(false);
+  const [error, setError] = useState<string>("");
+  const [parseWarning, setParseWarning] = useState<string>("");
+  const [validationWarnings, setValidationWarnings] = useState<string[]>([]);
 
   const bioRef = useRef<null | HTMLDivElement>(null);
 
@@ -35,30 +40,79 @@ export default function Home() {
 
   const generateBio = async (e: any) => {
     e.preventDefault();
-    setGeneratedBios("");
-    setLoading(true);
-    const response = await fetch("/api/together", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        prompt,
-        model: isLlama
-          ? "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
-          : "mistralai/Mixtral-8x7B-Instruct-v0.1",
-      }),
-    });
 
-    if (!response.ok) {
-      throw new Error(response.statusText);
+    // Reset states
+    setGeneratedBios("");
+    setError("");
+    setParseWarning("");
+    setValidationWarnings([]);
+
+    // Validate input
+    const validation = validateBioInput(bio);
+    if (!validation.isValid) {
+      toast.error(validation.error || "Invalid input");
+      setError(validation.error || "Invalid input");
+      return;
     }
 
-    const runner = ChatCompletionStream.fromReadableStream(response.body!);
-    runner.on("content", (delta) => setGeneratedBios((prev) => prev + delta));
+    // Show warnings if any
+    if (validation.warnings && validation.warnings.length > 0) {
+      setValidationWarnings(validation.warnings);
+      validation.warnings.forEach((warning) => {
+        toast(warning, { icon: "⚠️", duration: 3000 });
+      });
+    }
 
-    scrollToBios();
-    setLoading(false);
+    setLoading(true);
+
+    try {
+      // Use sanitized input from validation
+      const sanitizedBio = validation.sanitized || bio;
+      
+      // Reconstruct prompt with sanitized input
+      const sanitizedPrompt = `Generate 3 ${
+        vibe === "Casual" ? "relaxed" : vibe === "Funny" ? "silly" : "Professional"
+      } twitter biographies with no hashtags and clearly labeled "1.", "2.", and "3.". Only return these 3 twitter bios, nothing else. ${
+        vibe === "Funny" ? "Make the biographies humerous" : ""
+      }Make sure each generated biography is less than 300 characters, has short sentences that are found in Twitter bios, and feel free to use this context as well: ${sanitizedBio}${
+        sanitizedBio.slice(-1) === "." ? "" : "."
+      }`;
+
+      const response = await fetch("/api/together", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt: sanitizedPrompt,
+          model: isLlama
+            ? "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
+            : "mistralai/Mixtral-8x7B-Instruct-v0.1",
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(
+          errorData.error || `Server error: ${response.statusText}`
+        );
+      }
+
+      const runner = ChatCompletionStream.fromReadableStream(response.body!);
+      runner.on("content", (delta) =>
+        setGeneratedBios((prev) => prev + delta)
+      );
+
+      scrollToBios();
+    } catch (err) {
+      const errorMessage =
+        err instanceof Error ? err.message : "Failed to generate bio";
+      setError(errorMessage);
+      toast.error(errorMessage);
+      console.error("Generation error:", err);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -126,6 +180,21 @@ export default function Home() {
         />
         <hr className="h-px bg-gray-700 border-1 dark:bg-gray-700" />
         <div className="space-y-10 my-10">
+          {error && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 max-w-xl mx-auto">
+              <p className="text-red-800 text-sm">{error}</p>
+            </div>
+          )}
+          {validationWarnings.length > 0 && !error && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 max-w-xl mx-auto">
+              <p className="text-amber-800 text-sm font-medium mb-2">⚠️ Warnings:</p>
+              <ul className="text-amber-700 text-sm list-disc list-inside space-y-1">
+                {validationWarnings.map((warning, idx) => (
+                  <li key={idx}>{warning}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {generatedBios && (
             <>
               <div>
@@ -135,27 +204,39 @@ export default function Home() {
                 >
                   Your generated bios
                 </h2>
+                {parseWarning && (
+                  <p className="text-amber-600 text-sm mt-2 max-w-xl mx-auto">
+                    {parseWarning}
+                  </p>
+                )}
               </div>
               <div className="space-y-8 flex flex-col items-center justify-center max-w-xl mx-auto">
-                {generatedBios
-                  .substring(generatedBios.indexOf("1") + 3)
-                  .split(/2\.|3\./)
-                  .map((generatedBio) => {
+                {(() => {
+                  const parsed = parseBios(generatedBios.toString());
+
+                  // Show warning if parsing wasn't perfect
+                  if (!parsed.success && parsed.error && !parseWarning) {
+                    setParseWarning(parsed.error);
+                  }
+
+                  return parsed.bios.map((generatedBio, index) => {
+                    const cleanedBio = cleanBio(generatedBio);
                     return (
                       <div
                         className="bg-white rounded-xl shadow-md p-4 hover:bg-gray-100 transition cursor-copy border"
                         onClick={() => {
-                          navigator.clipboard.writeText(generatedBio);
+                          navigator.clipboard.writeText(cleanedBio);
                           toast("Bio copied to clipboard", {
                             icon: "✂️",
                           });
                         }}
-                        key={generatedBio}
+                        key={`${cleanedBio}-${index}`}
                       >
-                        <p>{generatedBio}</p>
+                        <p>{cleanedBio}</p>
                       </div>
                     );
-                  })}
+                  });
+                })()}
               </div>
             </>
           )}
