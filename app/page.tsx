@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Toaster, toast } from "react-hot-toast";
 import DropDown, { VibeType } from "../components/DropDown";
 import Footer from "../components/Footer";
@@ -16,6 +16,7 @@ export default function Home() {
   const [vibe, setVibe] = useState<VibeType>("Professional");
   const [generatedBios, setGeneratedBios] = useState<String>("");
   const [isLlama, setIsLlama] = useState(false);
+  const [credits, setCredits] = useState<number | null>(null);
 
   const bioRef = useRef<null | HTMLDivElement>(null);
 
@@ -24,6 +25,29 @@ export default function Home() {
       bioRef.current.scrollIntoView({ behavior: "smooth" });
     }
   };
+
+  // Fetch credits on mount and set up user ID cookie
+  useEffect(() => {
+    const fetchCredits = async () => {
+      try {
+        const response = await fetch("/api/credits/balance");
+        const data = await response.json();
+        if (data.success) {
+          setCredits(data.balance);
+          // Set user ID cookie if not exists
+          if (!document.cookie.includes("userId")) {
+            document.cookie = `userId=${data.userId}; path=/; max-age=31536000`;
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching credits:", error);
+      }
+    };
+    fetchCredits();
+    // Refresh credits every 5 seconds
+    const interval = setInterval(fetchCredits, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const prompt = `Generate 3 ${
     vibe === "Casual" ? "relaxed" : vibe === "Funny" ? "silly" : "Professional"
@@ -35,30 +59,60 @@ export default function Home() {
 
   const generateBio = async (e: any) => {
     e.preventDefault();
-    setGeneratedBios("");
-    setLoading(true);
-    const response = await fetch("/api/together", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        prompt,
-        model: isLlama
-          ? "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
-          : "mistralai/Mixtral-8x7B-Instruct-v0.1",
-      }),
-    });
 
-    if (!response.ok) {
-      throw new Error(response.statusText);
+    // Check if user has enough credits
+    if (credits !== null && credits < 1) {
+      toast.error("Insufficient credits! Please add more credits to continue.");
+      return;
     }
 
-    const runner = ChatCompletionStream.fromReadableStream(response.body!);
-    runner.on("content", (delta) => setGeneratedBios((prev) => prev + delta));
+    setGeneratedBios("");
+    setLoading(true);
 
-    scrollToBios();
-    setLoading(false);
+    try {
+      const response = await fetch("/api/together", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt,
+          model: isLlama
+            ? "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
+            : "mistralai/Mixtral-8x7B-Instruct-v0.1",
+        }),
+      });
+
+      if (!response.ok) {
+        // Handle credit-related errors
+        if (response.status === 402) {
+          const errorData = await response.json();
+          toast.error(errorData.message || "Insufficient credits");
+          setLoading(false);
+          return;
+        }
+        throw new Error(response.statusText);
+      }
+
+      const runner = ChatCompletionStream.fromReadableStream(response.body!);
+      runner.on("content", (delta) =>
+        setGeneratedBios((prev) => prev + delta)
+      );
+
+      // Refresh credits after generation
+      const creditsResponse = await fetch("/api/credits/balance");
+      const creditsData = await creditsResponse.json();
+      if (creditsData.success) {
+        setCredits(creditsData.balance);
+      }
+
+      scrollToBios();
+    } catch (error) {
+      console.error("Error generating bio:", error);
+      toast.error("Failed to generate bio. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -103,17 +157,52 @@ export default function Home() {
           <div className="block">
             <DropDown vibe={vibe} setVibe={(newVibe) => setVibe(newVibe)} />
           </div>
+
+          {/* Credit Warning */}
+          {credits !== null && credits <= 3 && (
+            <div
+              className={`mt-6 p-3 rounded-lg border ${
+                credits === 0
+                  ? "bg-red-50 border-red-300"
+                  : "bg-yellow-50 border-yellow-300"
+              }`}
+            >
+              <p
+                className={`text-sm font-medium ${
+                  credits === 0 ? "text-red-800" : "text-yellow-800"
+                }`}
+              >
+                {credits === 0
+                  ? "⚠️ No credits remaining! Add more credits to generate bios."
+                  : `⚠️ Low credits: ${credits} remaining. Consider adding more.`}
+              </p>
+            </div>
+          )}
+
+          {/* Credit Cost Info */}
+          <div className="mt-4 text-center">
+            <p className="text-sm text-gray-600">
+              Cost: <span className="font-semibold">1 credit</span> per
+              generation
+            </p>
+          </div>
+
           {loading ? (
             <button
-              className="bg-black rounded-xl text-white font-medium px-4 py-2 sm:mt-10 mt-8 hover:bg-black/80 w-full"
+              className="bg-black rounded-xl text-white font-medium px-4 py-2 sm:mt-6 mt-4 hover:bg-black/80 w-full"
               disabled
             >
               <LoadingDots color="white" style="large" />
             </button>
           ) : (
             <button
-              className="bg-black rounded-xl text-white font-medium px-4 py-2 sm:mt-10 mt-8 hover:bg-black/80 w-full"
+              className={`rounded-xl text-white font-medium px-4 py-2 sm:mt-6 mt-4 w-full ${
+                credits === 0
+                  ? "bg-gray-400 cursor-not-allowed"
+                  : "bg-black hover:bg-black/80"
+              }`}
               onClick={(e) => generateBio(e)}
+              disabled={credits === 0}
             >
               Generate your bio &rarr;
             </button>
