@@ -9,6 +9,11 @@ import Header from "../components/Header";
 import LoadingDots from "../components/LoadingDots";
 import Toggle from "../components/Toggle";
 import { ChatCompletionStream } from "together-ai/lib/ChatCompletionStream";
+import {
+  bioInputSchema,
+  constructPrompt,
+  parseGeneratedBios,
+} from "@/lib/validation";
 
 export default function Home() {
   const [loading, setLoading] = useState(false);
@@ -19,46 +24,67 @@ export default function Home() {
 
   const bioRef = useRef<null | HTMLDivElement>(null);
 
+  const MAX_BIO_LENGTH = 500;
+  const remainingChars = MAX_BIO_LENGTH - bio.length;
+
   const scrollToBios = () => {
     if (bioRef.current !== null) {
       bioRef.current.scrollIntoView({ behavior: "smooth" });
     }
   };
 
-  const prompt = `Generate 3 ${
-    vibe === "Casual" ? "relaxed" : vibe === "Funny" ? "silly" : "Professional"
-  } twitter biographies with no hashtags and clearly labeled "1.", "2.", and "3.". Only return these 3 twitter bios, nothing else. ${
-    vibe === "Funny" ? "Make the biographies humerous" : ""
-  }Make sure each generated biography is less than 300 characters, has short sentences that are found in Twitter bios, and feel free to use this context as well: ${bio}${
-    bio.slice(-1) === "." ? "" : "."
-  }`;
-
   const generateBio = async (e: any) => {
     e.preventDefault();
-    setGeneratedBios("");
-    setLoading(true);
-    const response = await fetch("/api/together", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        prompt,
-        model: isLlama
-          ? "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
-          : "mistralai/Mixtral-8x7B-Instruct-v0.1",
-      }),
-    });
 
-    if (!response.ok) {
-      throw new Error(response.statusText);
+    // Validate input on client side
+    try {
+      bioInputSchema.parse({ bio, vibe });
+    } catch (error: any) {
+      const errorMessage =
+        error.errors?.[0]?.message || "Please check your input";
+      toast.error(errorMessage);
+      return;
     }
 
-    const runner = ChatCompletionStream.fromReadableStream(response.body!);
-    runner.on("content", (delta) => setGeneratedBios((prev) => prev + delta));
+    setGeneratedBios("");
+    setLoading(true);
 
-    scrollToBios();
-    setLoading(false);
+    try {
+      // Use safe prompt construction
+      const prompt = constructPrompt(bio, vibe);
+
+      const response = await fetch("/api/together", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          prompt,
+          model: isLlama
+            ? "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"
+            : "mistralai/Mixtral-8x7B-Instruct-v0.1",
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => null);
+        const errorMessage =
+          errorData?.error || "Failed to generate bio. Please try again.";
+        toast.error(errorMessage);
+        setLoading(false);
+        return;
+      }
+
+      const runner = ChatCompletionStream.fromReadableStream(response.body!);
+      runner.on("content", (delta) => setGeneratedBios((prev) => prev + delta));
+
+      scrollToBios();
+      setLoading(false);
+    } catch (error: any) {
+      console.error("Error generating bio:", error);
+      toast.error("An unexpected error occurred. Please try again.");
+      setLoading(false);
+    }
   };
 
   return (
@@ -89,13 +115,25 @@ export default function Home() {
               <span className="text-slate-500">(or your favorite hobby)</span>.
             </p>
           </div>
-          <textarea
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            rows={4}
-            className="w-full rounded-md border-gray-300 shadow-sm focus:border-black focus:ring-black my-5"
-            placeholder={"e.g. Amazon CEO"}
-          />
+          <div className="relative">
+            <textarea
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              rows={4}
+              maxLength={MAX_BIO_LENGTH}
+              className="w-full rounded-md border-gray-300 shadow-sm focus:border-black focus:ring-black my-5"
+              placeholder={"e.g. Amazon CEO"}
+            />
+            <div
+              className={`text-sm text-right mt-1 ${
+                remainingChars < 50
+                  ? "text-red-500 font-semibold"
+                  : "text-gray-500"
+              }`}
+            >
+              {remainingChars} characters remaining
+            </div>
+          </div>
           <div className="flex mb-5 items-center space-x-3">
             <Image src="/2-black.png" width={30} height={30} alt="1 icon" />
             <p className="text-left font-medium">Select your vibe.</p>
@@ -112,8 +150,9 @@ export default function Home() {
             </button>
           ) : (
             <button
-              className="bg-black rounded-xl text-white font-medium px-4 py-2 sm:mt-10 mt-8 hover:bg-black/80 w-full"
+              className="bg-black rounded-xl text-white font-medium px-4 py-2 sm:mt-10 mt-8 hover:bg-black/80 w-full disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={(e) => generateBio(e)}
+              disabled={!bio.trim() || bio.length > MAX_BIO_LENGTH}
             >
               Generate your bio &rarr;
             </button>
@@ -137,10 +176,8 @@ export default function Home() {
                 </h2>
               </div>
               <div className="space-y-8 flex flex-col items-center justify-center max-w-xl mx-auto">
-                {generatedBios
-                  .substring(generatedBios.indexOf("1") + 3)
-                  .split(/2\.|3\./)
-                  .map((generatedBio) => {
+                {parseGeneratedBios(generatedBios.toString()).map(
+                  (generatedBio: string, index: number) => {
                     return (
                       <div
                         className="bg-white rounded-xl shadow-md p-4 hover:bg-gray-100 transition cursor-copy border"
@@ -150,12 +187,13 @@ export default function Home() {
                             icon: "✂️",
                           });
                         }}
-                        key={generatedBio}
+                        key={`${generatedBio}-${index}`}
                       >
                         <p>{generatedBio}</p>
                       </div>
                     );
-                  })}
+                  }
+                )}
               </div>
             </>
           )}
