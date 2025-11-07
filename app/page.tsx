@@ -14,10 +14,83 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [bio, setBio] = useState("");
   const [vibe, setVibe] = useState<VibeType>("Professional");
-  const [generatedBios, setGeneratedBios] = useState<String>("");
+  const [generatedBios, setGeneratedBios] = useState<string>("");
   const [isLlama, setIsLlama] = useState(false);
 
   const bioRef = useRef<null | HTMLDivElement>(null);
+
+  const numberedMarker = /^\s*\(?\d+\)?(?:[.)-:]|\s+-)\s*/;
+  const bulletMarker = /^\s*[-•*+]\s+/;
+
+  const cleanEntry = (value: string) =>
+    value.replace(numberedMarker, "").replace(bulletMarker, "").trim();
+
+  const hasMarker = (value: string) =>
+    numberedMarker.test(value) || bulletMarker.test(value);
+
+  const parseGeneratedBios = (content: string): string[] => {
+    if (!content) {
+      return [];
+    }
+
+    const normalized = content.replace(/\r/g, "");
+    const lines = normalized.split("\n");
+    const entries: string[] = [];
+    let buffer: string[] = [];
+    let markerDetected = false;
+
+    const flush = () => {
+      if (!buffer.length) {
+        return;
+      }
+
+      const combined = buffer.join(" ").trim();
+      const cleaned = cleanEntry(combined);
+
+      if (cleaned) {
+        entries.push(cleaned);
+      }
+
+      buffer = [];
+    };
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+
+      if (!line) {
+        flush();
+        continue;
+      }
+
+      if (hasMarker(line)) {
+        markerDetected = true;
+        flush();
+        buffer.push(line);
+        continue;
+      }
+
+      buffer.push(line);
+    }
+
+    flush();
+
+    if (entries.length && (markerDetected || entries.length > 1)) {
+      return entries;
+    }
+
+    const byParagraph = normalized
+      .split(/\n{2,}/)
+      .map((section) => cleanEntry(section.trim()))
+      .filter(Boolean);
+
+    if (byParagraph.length > 1) {
+      return byParagraph;
+    }
+
+    return lines
+      .map((line) => cleanEntry(line.trim()))
+      .filter(Boolean);
+  };
 
   const scrollToBios = () => {
     if (bioRef.current !== null) {
@@ -126,7 +199,7 @@ export default function Home() {
         />
         <hr className="h-px bg-gray-700 border-1 dark:bg-gray-700" />
         <div className="space-y-10 my-10">
-          {generatedBios && (
+          {parseGeneratedBios(generatedBios).length > 0 && (
             <>
               <div>
                 <h2
@@ -137,25 +210,22 @@ export default function Home() {
                 </h2>
               </div>
               <div className="space-y-8 flex flex-col items-center justify-center max-w-xl mx-auto">
-                {generatedBios
-                  .substring(generatedBios.indexOf("1") + 3)
-                  .split(/2\.|3\./)
-                  .map((generatedBio) => {
-                    return (
-                      <div
-                        className="bg-white rounded-xl shadow-md p-4 hover:bg-gray-100 transition cursor-copy border"
-                        onClick={() => {
-                          navigator.clipboard.writeText(generatedBio);
-                          toast("Bio copied to clipboard", {
-                            icon: "✂️",
-                          });
-                        }}
-                        key={generatedBio}
-                      >
-                        <p>{generatedBio}</p>
-                      </div>
-                    );
-                  })}
+                {parseGeneratedBios(generatedBios).map((generatedBio) => {
+                  return (
+                    <div
+                      className="bg-white rounded-xl shadow-md p-4 hover:bg-gray-100 transition cursor-copy border"
+                      onClick={() => {
+                        navigator.clipboard.writeText(generatedBio);
+                        toast("Bio copied to clipboard", {
+                          icon: "✂️",
+                        });
+                      }}
+                      key={generatedBio}
+                    >
+                      <p>{generatedBio}</p>
+                    </div>
+                  );
+                })}
               </div>
             </>
           )}
