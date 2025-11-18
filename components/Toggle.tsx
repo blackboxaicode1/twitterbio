@@ -1,11 +1,16 @@
 import { Switch } from "@headlessui/react";
 import Image from "next/image";
 
-function classNames(...classes: any) {
+function classNames(...classes: string[]) {
   return classes.filter(Boolean).join(" ");
 }
 
-export default function Toggle({ isGPT, setIsGPT }: any) {
+interface ToggleProps {
+  isGPT: boolean;
+  setIsGPT: (value: boolean) => void;
+}
+
+export default function Toggle({ isGPT, setIsGPT }: ToggleProps) {
   return (
     <Switch.Group as="div" className="flex items-center">
       <Switch.Label

@@ -12,11 +12,11 @@ const geistMono = localFont({
   variable: "--font-geist-mono",
 });
 
-let title = "Tweetbio – AI Twitter Bio Generator";
-let description = "Generate your next Twitter bio in seconds";
-let url = "https://www.twitterbio.io/";
-let ogimage = "https://www.twitterbio.io/og-image.png";
-let sitename = "twitterbio.io";
+const title = "Tweetbio – AI Twitter Bio Generator";
+const description = "Generate your next Twitter bio in seconds";
+const url = "https://www.twitterbio.io/";
+const ogimage = "https://www.twitterbio.io/og-image.png";
+const sitename = "twitterbio.io";
 
 export const metadata: Metadata = {
   metadataBase: new URL(url),
