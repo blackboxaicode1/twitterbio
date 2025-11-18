@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import { Toaster, toast } from "react-hot-toast";
 import DropDown, { VibeType } from "../components/DropDown";
+import PlatformDropDown, { PlatformType, platforms } from "../components/PlatformDropDown";
 import Footer from "../components/Footer";
 import Header from "../components/Header";
 import LoadingDots from "../components/LoadingDots";
@@ -14,6 +15,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [bio, setBio] = useState("");
   const [vibe, setVibe] = useState<VibeType>("Professional");
+  const [platform, setPlatform] = useState<PlatformType>("Twitter/X");
   const [generatedBios, setGeneratedBios] = useState<String>("");
   const [isLlama, setIsLlama] = useState(false);
 
@@ -25,11 +27,33 @@ export default function Home() {
     }
   };
 
+  const getPlatformGuidance = (platform: PlatformType) => {
+    switch (platform) {
+      case "Twitter/X":
+        return "short sentences that are punchy and engaging, typical of Twitter bios";
+      case "LinkedIn":
+        return "professional language highlighting expertise and career achievements";
+      case "Instagram":
+        return "creative and visual language with personality and style";
+      case "Facebook":
+        return "friendly and personal tone that's relatable";
+      case "TikTok":
+        return "fun, energetic language that's trendy and creative";
+      case "Threads":
+        return "conversational and authentic tone";
+      default:
+        return "engaging and authentic language";
+    }
+  };
+
+  const currentPlatformConfig = platforms.find(p => p.name === platform);
+  const charLimit = currentPlatformConfig?.charLimit || 160;
+
   const prompt = `Generate 3 ${
     vibe === "Casual" ? "relaxed" : vibe === "Funny" ? "silly" : "Professional"
-  } twitter biographies with no hashtags and clearly labeled "1.", "2.", and "3.". Only return these 3 twitter bios, nothing else. ${
-    vibe === "Funny" ? "Make the biographies humerous" : ""
-  }Make sure each generated biography is less than 300 characters, has short sentences that are found in Twitter bios, and feel free to use this context as well: ${bio}${
+  } ${platform} biographies with no hashtags and clearly labeled "1.", "2.", and "3.". Only return these 3 bios, nothing else. ${
+    vibe === "Funny" ? "Make the biographies humorous. " : ""
+  }Make sure each generated biography is less than ${charLimit} characters, uses ${getPlatformGuidance(platform)}, and feel free to use this context as well: ${bio}${
     bio.slice(-1) === "." ? "" : "."
   }`;
 
@@ -69,7 +93,7 @@ export default function Home() {
           <b>126,657</b> bios generated so far
         </p>
         <h1 className="sm:text-6xl text-4xl max-w-[708px] font-bold text-slate-900">
-          Generate your next Twitter bio using AI
+          Generate your next social media bio using AI
         </h1>
         <div className="mt-7">
           <Toggle isGPT={isLlama} setIsGPT={setIsLlama} />
@@ -94,10 +118,19 @@ export default function Home() {
             onChange={(e) => setBio(e.target.value)}
             rows={4}
             className="w-full rounded-md border-gray-300 shadow-sm focus:border-black focus:ring-black my-5"
-            placeholder={"e.g. Amazon CEO"}
+            placeholder={"e.g. Software Engineer, Content Creator, Entrepreneur"}
           />
           <div className="flex mb-5 items-center space-x-3">
-            <Image src="/2-black.png" width={30} height={30} alt="1 icon" />
+            <Image src="/2-black.png" width={30} height={30} alt="2 icon" />
+            <p className="text-left font-medium">Select your platform.</p>
+          </div>
+          <div className="block mb-5">
+            <PlatformDropDown platform={platform} setPlatform={(newPlatform) => setPlatform(newPlatform)} />
+          </div>
+          <div className="flex mb-5 items-center space-x-3">
+            <div className="w-[30px] h-[30px] rounded-full bg-black text-white flex items-center justify-center font-bold text-sm">
+              3
+            </div>
             <p className="text-left font-medium">Select your vibe.</p>
           </div>
           <div className="block">

@@ -1,14 +1,23 @@
-# [twitterbio.io](https://www.twitterbio.io/)
+# [socialbio.io](https://www.socialbio.io/)
 
-This project generates Twitter (X) bios for you using Together AI.
+This project generates social media bios for any platform using Together AI.
 
-[![Twitter Bio Generator](./public/screenshot.png)](https://www.twitterbio.io)
+[![Social Media Bio Generator](./public/screenshot.png)](https://www.socialbio.io)
 
 ## How it works
 
-This project uses both [Mixtral 8x7B](https://api.together.xyz/playground/chat/mistralai/Mixtral-8x7B-Instruct-v0.1) and [Llama 3.1 8B](https://api.together.xyz/playground/chat/meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo) with streaming to generate a Twitter bio. It constructs a prompt based on the form and user input, sends it either to the [Together.ai](https://togetherai.link/) API, then streams the response back to the application.
+This project uses both [Mixtral 8x7B](https://api.together.xyz/playground/chat/mistralai/Mixtral-8x7B-Instruct-v0.1) and [Llama 3.1 8B](https://api.together.xyz/playground/chat/meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo) with streaming to generate social media bios. It constructs a prompt based on the form and user input (platform, vibe, and context), sends it to the [Together.ai](https://togetherai.link/) API, then streams the response back to the application.
 
-If you'd like to see how I built an older version of this app with GPT 3.5, check out the [video](https://youtu.be/JcE-1xzQTE0) or [blog post](https://vercel.com/blog/gpt-3-app-next-js-vercel-edge-functions).
+## Supported Platforms
+
+- **Twitter/X** - Short and punchy bios (160 characters)
+- **LinkedIn** - Professional focus (220 characters)
+- **Instagram** - Visual and engaging (150 characters)
+- **Facebook** - Personal and friendly (101 characters)
+- **TikTok** - Fun and creative (80 characters)
+- **Threads** - Conversational (500 characters)
+
+Each platform has optimized character limits and tone guidance to match the platform's style.
 
 ## Running Locally
 
@@ -19,4 +28,4 @@ If you'd like to see how I built an older version of this app with GPT 3.5, chec
 
 Deploy the example using [Vercel](https://vercel.com?utm_source=github&utm_medium=readme&utm_campaign=vercel-examples):
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Nutlope/twitterbio&env=TOGETHER_API_KEY&project-name=twitter-bio-generator&repo-name=twitterbio)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Nutlope/socialbio&env=TOGETHER_API_KEY&project-name=social-bio-generator&repo-name=socialbio)

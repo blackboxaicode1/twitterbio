@@ -12,11 +12,11 @@ const geistMono = localFont({
   variable: "--font-geist-mono",
 });
 
-let title = "Tweetbio – AI Twitter Bio Generator";
-let description = "Generate your next Twitter bio in seconds";
-let url = "https://www.twitterbio.io/";
-let ogimage = "https://www.twitterbio.io/og-image.png";
-let sitename = "twitterbio.io";
+let title = "SocialBio – AI Social Media Bio Generator";
+let description = "Generate your next social media bio in seconds for any platform";
+let url = "https://www.socialbio.io/";
+let ogimage = "https://www.socialbio.io/og-image.png";
+let sitename = "socialbio.io";
 
 export const metadata: Metadata = {
   metadataBase: new URL(url),
@@ -50,7 +50,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <head>
-        <PlausibleProvider domain="twitterbio.io" />
+        <PlausibleProvider domain="socialbio.io" />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
